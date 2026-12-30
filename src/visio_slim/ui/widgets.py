@@ -7,6 +7,7 @@ from pathlib import Path
 from PyQt5.QtCore import QRectF, Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QDragEnterEvent, QDropEvent, QFont, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import (
+    QCheckBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -15,6 +16,7 @@ from PyQt5.QtWidgets import (
     QSizePolicy,
     QStyle,
     QStyledItemDelegate,
+    QStyleOptionButton,
     QStyleOptionViewItem,
     QToolTip,
     QVBoxLayout,
@@ -33,6 +35,37 @@ BADGE_PALETTE: dict[str, tuple[str, str, str]] = {
     "info": (COLORS["primary_soft"], COLORS["primary"], "#BFDBFE"),
     "neutral": (COLORS["bg_subtle"], COLORS["text_secondary"], COLORS["border_default"]),
 }
+
+
+class CheckBox(QCheckBox):
+    """QCheckBox that paints a crisp antialiased white checkmark inside QSS-styled indicators."""
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if not self.isChecked():
+            return
+
+        opt = QStyleOptionButton()
+        self.initStyleOption(opt)
+        ind = self.style().subElementRect(QStyle.SE_CheckBoxIndicator, opt, self)
+        if ind.isEmpty():
+            return
+
+        w = float(ind.width())
+        h = float(ind.height())
+        path = QPainterPath()
+        path.moveTo(ind.left() + w * 0.22, ind.top() + h * 0.52)
+        path.lineTo(ind.left() + w * 0.43, ind.top() + h * 0.72)
+        path.lineTo(ind.left() + w * 0.78, ind.top() + h * 0.30)
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        pen = QPen(QColor("#FFFFFF"), max(1.8, min(w, h) * 0.135))
+        pen.setCapStyle(Qt.RoundCap)
+        pen.setJoinStyle(Qt.RoundJoin)
+        painter.setPen(pen)
+        painter.drawPath(path)
+        painter.end()
 
 
 class BadgeDelegate(QStyledItemDelegate):

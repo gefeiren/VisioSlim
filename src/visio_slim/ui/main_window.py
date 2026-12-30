@@ -12,7 +12,6 @@ from PyQt5.QtCore import QSettings, Qt, QThread
 from PyQt5.QtGui import QDragEnterEvent, QDropEvent, QFontMetrics
 from PyQt5.QtWidgets import (
     QApplication,
-    QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
@@ -49,6 +48,7 @@ from visio_slim.ui.table_models import (
 from visio_slim.ui.widgets import (
     AlertBanner,
     BadgeDelegate,
+    CheckBox,
     CompletionBanner,
     DropZoneWidget,
     InsightCard,
@@ -402,22 +402,22 @@ class MainWindow(QMainWindow):
         heading.setObjectName("SectionHeading")
         layout.addWidget(heading)
 
-        self._chk_ordinary = QCheckBox("未用母版")
+        self._chk_ordinary = CheckBox("未用母版")
         self._chk_ordinary.setChecked(True)
         self._lbl_ordinary_est = QLabel("")
         self._lbl_ordinary_est.setObjectName("MutedHint")
 
-        self._chk_patterns = QCheckBox("未用自定义图案")
+        self._chk_patterns = CheckBox("未用自定义图案")
         self._chk_patterns.setChecked(True)
         self._lbl_patterns_est = QLabel("")
         self._lbl_patterns_est.setObjectName("MutedHint")
 
-        self._chk_orphaned = QCheckBox("孤立图片")
+        self._chk_orphaned = CheckBox("孤立图片")
         self._chk_orphaned.setChecked(True)
         self._lbl_orphaned_est = QLabel("")
         self._lbl_orphaned_est.setObjectName("MutedHint")
 
-        self._chk_bmp = QCheckBox("BMP 转 PNG")
+        self._chk_bmp = CheckBox("BMP 转 PNG")
         self._chk_bmp.setChecked(True)
         self._lbl_bmp_est = QLabel("")
         self._lbl_bmp_est.setObjectName("MutedHint")

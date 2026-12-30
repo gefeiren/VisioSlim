@@ -294,9 +294,28 @@ QCheckBox::indicator {{
     background-color: {COLORS['bg_surface']};
 }}
 
+QCheckBox::indicator:hover {{
+    border-color: {COLORS['primary']};
+}}
+
 QCheckBox::indicator:checked {{
     background-color: {COLORS['primary']};
     border-color: {COLORS['primary']};
+}}
+
+QCheckBox::indicator:checked:hover {{
+    background-color: {COLORS['primary_hover']};
+    border-color: {COLORS['primary_hover']};
+}}
+
+QCheckBox::indicator:disabled {{
+    background-color: {COLORS['bg_subtle']};
+    border-color: {COLORS['border_default']};
+}}
+
+QCheckBox::indicator:checked:disabled {{
+    background-color: #93C5FD;
+    border-color: #93C5FD;
 }}
 
 QTabWidget::pane {{
