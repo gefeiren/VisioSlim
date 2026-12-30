@@ -199,12 +199,12 @@ class KpiCard(QFrame):
     def __init__(self, title: str, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("KpiCard")
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setFixedHeight(84)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Minimum)
+        self.setMinimumHeight(88)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 10, 14, 10)
-        layout.setSpacing(3)
+        layout.setSpacing(4)
 
         self._title_lbl = QLabel(title)
         self._title_lbl.setObjectName("KpiTitle")
@@ -221,7 +221,7 @@ class KpiCard(QFrame):
         self._value_lbl.setText(value)
         self._sub_lbl.setText(subtitle)
         color = accent_color or COLORS["text_primary"]
-        self._value_lbl.setStyleSheet(f"color: {color}; font-size: 20px; font-weight: 700;")
+        self._value_lbl.setStyleSheet(f"color: {color}; font-size: 15pt; font-weight: 700;")
 
 
 class InsightCard(QFrame):
@@ -415,9 +415,12 @@ class CompletionBanner(QFrame):
         self._masters_lbl.setText(
             f"清理 {result.removed_ordinary_masters + result.removed_pattern_masters:,} 个（剩 {result.after_masters_count:,}）"
         )
-        self._media_lbl.setText(
-            f"孤立 -{result.removed_orphaned_media} / BMP转PNG {result.converted_bmp_count}（{result.elapsed_seconds:.2f}s）"
-        )
+        media_parts = [f"孤立 -{result.removed_orphaned_media}", f"BMP转PNG {result.converted_bmp_count}"]
+        if result.optimized_image_count:
+            media_parts.append(f"图片压缩 {result.optimized_image_count}")
+        if result.simplified_polyline_vertices:
+            media_parts.append(f"折线减点 {result.simplified_polyline_vertices:,}")
+        self._media_lbl.setText(f"{' / '.join(media_parts)}（{result.elapsed_seconds:.2f}s）")
         self._path_lbl.setText(f"已保存：{result.output_path}")
 
         notes = list(dict.fromkeys([*result.warnings, *result.skipped_items]))
@@ -449,42 +452,36 @@ class DropZoneWidget(QFrame):
 
         card = QFrame()
         card.setObjectName("DropZoneCard")
-        card.setMaximumWidth(600)
+        card.setMinimumWidth(480)
+        card.setMaximumWidth(560)
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(28, 28, 28, 24)
-        card_layout.setSpacing(18)
+        card_layout.setContentsMargins(24, 24, 24, 24)
+        card_layout.setSpacing(16)
 
         self._inner = QFrame()
         self._inner.setObjectName("DropZoneInner")
         inner_layout = QVBoxLayout(self._inner)
-        inner_layout.setContentsMargins(32, 36, 32, 36)
-        inner_layout.setSpacing(12)
+        inner_layout.setContentsMargins(32, 44, 32, 40)
+        inner_layout.setSpacing(14)
         inner_layout.setAlignment(Qt.AlignCenter)
 
         title = QLabel("拖入 .vsdx 文件")
-        title.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {COLORS['text_primary']};")
+        title.setStyleSheet(f"font-size: 14pt; font-weight: 700; color: {COLORS['text_primary']};")
         title.setAlignment(Qt.AlignCenter)
-
-        subtitle = QLabel("检查未用母版、大图和复杂折线，另存为精简副本")
-        subtitle.setStyleSheet(f"font-size: 12.5px; color: {COLORS['text_secondary']};")
-        subtitle.setAlignment(Qt.AlignCenter)
-        subtitle.setWordWrap(True)
 
         choose_btn = QPushButton("选择文件")
         choose_btn.setProperty("variant", "primary")
-        choose_btn.setFixedWidth(160)
+        choose_btn.setMinimumSize(160, 38)
         choose_btn.setCursor(Qt.PointingHandCursor)
         choose_btn.clicked.connect(self.browse_clicked.emit)
 
-        safety = QLabel("原文件只读")
-        safety.setObjectName("SafetyPill")
+        safety = QLabel("不修改原文件")
+        safety.setObjectName("MutedHint")
         safety.setAlignment(Qt.AlignCenter)
 
         inner_layout.addWidget(title)
-        inner_layout.addWidget(subtitle)
-        inner_layout.addSpacing(6)
+        inner_layout.addSpacing(4)
         inner_layout.addWidget(choose_btn, 0, Qt.AlignCenter)
-        inner_layout.addSpacing(6)
         inner_layout.addWidget(safety, 0, Qt.AlignCenter)
 
         card_layout.addWidget(self._inner)

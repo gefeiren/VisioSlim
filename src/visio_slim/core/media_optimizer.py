@@ -256,6 +256,108 @@ def _transcode_bmp_to_png_lossless(bmp_bytes: bytes) -> tuple[bytes | None, str]
     return png_bytes, ""
 
 
+def _optimize_existing_bitmap(
+    raw_bytes: bytes,
+    ext: str,
+    *,
+    downsample: bool,
+    max_dim: int,
+    jpeg_quality: int,
+    optimize_png: bool,
+) -> tuple[bytes | None, str]:
+    """Optimize an existing PNG/JPEG bitmap in place (same format, strictly smaller only)."""
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img.load()
+            w, h = img.size
+            resized = False
+            work = img
+            if downsample and max_dim > 0 and max(w, h) > max_dim:
+                scale = max_dim / float(max(w, h))
+                new_w = max(1, int(round(w * scale)))
+                new_h = max(1, int(round(h * scale)))
+                work = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
+                resized = True
+
+            out = io.BytesIO()
+            if ext == "png":
+                if not resized and not optimize_png:
+                    return None, ""
+                work.save(out, format="PNG", optimize=True, compress_level=9)
+            elif ext in ("jpg", "jpeg"):
+                if not downsample:
+                    return None, ""
+                if work.mode not in ("RGB", "L"):
+                    work = work.convert("RGB")
+                work.save(out, format="JPEG", quality=jpeg_quality, optimize=True)
+            else:
+                return None, ""
+            new_bytes = out.getvalue()
+    except Exception as exc:  # noqa: BLE001
+        return None, f"读取失败：{exc}"
+
+    if len(new_bytes) >= len(raw_bytes):
+        return None, ""
+    return new_bytes, ""
+
+
+def _transcode_tiff_to_png(
+    tiff_bytes: bytes,
+    *,
+    downsample: bool,
+    max_dim: int,
+) -> tuple[bytes | None, str]:
+    """Convert TIFF bytes to PNG (optionally downsampled). Strictly smaller only."""
+    try:
+        with Image.open(io.BytesIO(tiff_bytes)) as img:
+            img.load()
+            if img.mode not in SUPPORTED_LOSSLESS_BMP_MODES:
+                work = img.convert("RGBA" if "A" in img.mode else "RGB")
+            else:
+                work = img
+            w, h = work.size
+            if downsample and max_dim > 0 and max(w, h) > max_dim:
+                scale = max_dim / float(max(w, h))
+                work = work.resize(
+                    (max(1, int(round(w * scale))), max(1, int(round(h * scale)))),
+                    Image.Resampling.LANCZOS,
+                )
+            out = io.BytesIO()
+            work.save(out, format="PNG", optimize=True, compress_level=9)
+            png_bytes = out.getvalue()
+    except Exception as exc:  # noqa: BLE001
+        return None, f"读取失败：{exc}"
+
+    if len(png_bytes) >= len(tiff_bytes):
+        return None, "转 PNG 后未变小"
+    return png_bytes, ""
+
+
+def _is_pure_bitmap_media(
+    zf: zipfile.ZipFile,
+    info_by_part: dict[str, zipfile.ZipInfo],
+    references: tuple[MediaReference, ...],
+) -> bool:
+    """Return True iff every reference to this media is an external ForeignType='Bitmap' <Rel>."""
+    if not references:
+        return False
+    owner_rids: dict[str, set[str]] = {}
+    for ref in references:
+        if not ref.owner_part or ref.owner_part not in info_by_part:
+            return False
+        owner_rids.setdefault(ref.owner_part, set()).add(ref.rel_id)
+
+    for owner_part, rids in owner_rids.items():
+        fmap, anomalies = _inspect_owner_foreign_data(zf.read(info_by_part[owner_part]), rids)
+        if anomalies:
+            return False
+        for rid in rids:
+            ftypes = fmap.get(rid, [])
+            if not ftypes or any(ft.lower() != "bitmap" for ft in ftypes):
+                return False
+    return True
+
+
 def apply_media_optimization(
     zf: zipfile.ZipFile,
     options: SlimOptions,
@@ -263,18 +365,19 @@ def apply_media_optimization(
     deletions: set[str],
     replacements: dict[str, bytes],
     cancel_event: threading.Event | None = None,
-) -> tuple[int, int, list[str], list[str]]:
-    """Apply L3 orphaned media removal and BMP -> PNG lossless transcoding.
+) -> tuple[int, int, int, list[str], list[str]]:
+    """Apply L3 orphaned media removal, BMP/TIFF -> PNG transcoding, and optional deep bitmap compression.
 
     Must be called AFTER L2 master GC populates `deletions` so media exclusively referenced by
     deleted masters is accurately identified as orphaned.
 
     Returns:
-        (removed_orphaned_count, converted_bmp_count, warnings, skipped_items)
+        (removed_orphaned_count, converted_bmp_count, optimized_image_count, warnings, skipped_items)
     """
     _check_cancel(cancel_event)
-    if not options.remove_orphaned_media and not options.convert_bmp_to_png:
-        return 0, 0, [], []
+    need_deep_media = options.optimize_png_lossless or options.downsample_images
+    if not options.remove_orphaned_media and not options.convert_bmp_to_png and not need_deep_media:
+        return 0, 0, 0, [], []
 
     info_by_part = {
         normalize_part_path(info.filename): info
@@ -290,6 +393,7 @@ def apply_media_optimization(
 
     removed_orphaned = 0
     converted_bmp = 0
+    optimized_images = 0
     warnings: list[str] = []
     skipped_items: list[str] = []
 
@@ -304,13 +408,12 @@ def apply_media_optimization(
         if orphaned_parts:
             remove_content_type_overrides(ct_root, orphaned_parts)
 
+    occupied_parts = (set(info_by_part.keys()) - deletions) | set(replacements.keys())
+    rels_updates: dict[str, dict[str, str]] = {}  # rels_path -> {rel_id: new_target}
+    owner_foreign_updates: dict[str, set[str]] = {}  # owner_part -> {rel_id}
+
     # 2. Lossless BMP -> PNG conversion with four-way atomic sync
     if options.convert_bmp_to_png:
-        occupied_parts = (set(info_by_part.keys()) - deletions) | set(replacements.keys())
-        # Batch XML updates per .rels and per owner XML so each file is rewritten once
-        rels_updates: dict[str, dict[str, str]] = {}  # rels_path -> {rel_id: new_target}
-        owner_foreign_updates: dict[str, set[str]] = {}  # owner_part -> {rel_id}
-
         for item in analyses:
             _check_cancel(cancel_event)
             if not item.info.is_bmp or item.info.is_orphaned:
@@ -328,59 +431,121 @@ def apply_media_optimization(
                 skipped_items.append(f"跳过 {item.info.filename}：{skip_reason}")
                 continue
 
+            if options.downsample_images:
+                down_bytes, _ = _optimize_existing_bitmap(
+                    png_bytes,
+                    "png",
+                    downsample=True,
+                    max_dim=options.max_image_dimension,
+                    jpeg_quality=options.jpeg_quality,
+                    optimize_png=True,
+                )
+                if down_bytes is not None:
+                    png_bytes = down_bytes
+
             new_part = _allocate_png_part_path(old_part, occupied_parts)
             occupied_parts.discard(old_part)
             occupied_parts.add(new_part)
 
-            # (a) Swap ZIP media entry
             deletions.add(old_part)
             replacements[new_part] = png_bytes
 
-            # (b) Record .rels Target updates and (d) owner <ForeignData> updates
             for ref in item.references:
                 new_target = make_relative_target(ref.rels_path, new_part)
                 rels_updates.setdefault(ref.rels_path, {})[ref.rel_id] = new_target
                 if ref.owner_part:
                     owner_foreign_updates.setdefault(ref.owner_part, set()).add(ref.rel_id)
 
-            # (c) Ensure [Content_Types].xml declares PNG
             ensure_content_type_default(ct_root, "png", "image/png")
             rename_content_type_override(ct_root, old_part, new_part, "image/png")
             converted_bmp += 1
 
-        # Apply batched .rels rewrites
-        for rels_path, rid_to_target in rels_updates.items():
-            raw = replacements.get(rels_path)
-            if raw is None:
-                raw = zf.read(info_by_part[rels_path])
-            rels_root = parse_xml_bytes(raw)
-            for child in rels_root:
-                if local_name(child.tag) == "Relationship":
-                    rid = (child.get("Id") or "").strip()
-                    if rid in rid_to_target:
-                        child.set("Target", rid_to_target[rid])
-            replacements[rels_path] = serialize_xml(rels_root)
-
-        # Apply batched <ForeignData CompressionType="PNG"/> rewrites
-        for owner_part, rids in owner_foreign_updates.items():
-            raw = replacements.get(owner_part)
-            if raw is None:
-                raw = zf.read(info_by_part[owner_part])
-            owner_root = parse_xml_bytes(raw)
-            for elem in owner_root.iter():
-                if local_name(elem.tag) != "ForeignData":
+    # 3. Deep media optimization: TIFF -> PNG and PNG/JPEG downsampling / recompression
+    if need_deep_media:
+        for item in analyses:
+            _check_cancel(cancel_event)
+            if item.info.is_orphaned or item.info.part_path in deletions:
+                continue
+            ext = item.info.extension
+            if ext in ("tif", "tiff"):
+                if not _is_pure_bitmap_media(zf, info_by_part, item.references):
                     continue
-                matched = False
-                for child in elem:
-                    if local_name(child.tag) == "Rel":
-                        rid = (child.get(R_ID_ATTR) or child.get("id") or "").strip()
-                        if rid in rids:
-                            matched = True
-                            break
-                if matched:
-                    elem.set("CompressionType", "PNG")
-                    if "CompressionLevel" in elem.attrib:
-                        del elem.attrib["CompressionLevel"]
-            replacements[owner_part] = serialize_xml(owner_root)
+                old_part = item.info.part_path
+                raw = zf.read(info_by_part[old_part])
+                png_bytes, _ = _transcode_tiff_to_png(
+                    raw,
+                    downsample=options.downsample_images,
+                    max_dim=options.max_image_dimension,
+                )
+                if png_bytes is None:
+                    continue
+                new_part = _allocate_png_part_path(old_part, occupied_parts)
+                occupied_parts.discard(old_part)
+                occupied_parts.add(new_part)
 
-    return removed_orphaned, converted_bmp, warnings, skipped_items
+                deletions.add(old_part)
+                replacements[new_part] = png_bytes
+
+                for ref in item.references:
+                    new_target = make_relative_target(ref.rels_path, new_part)
+                    rels_updates.setdefault(ref.rels_path, {})[ref.rel_id] = new_target
+                    if ref.owner_part:
+                        owner_foreign_updates.setdefault(ref.owner_part, set()).add(ref.rel_id)
+
+                ensure_content_type_default(ct_root, "png", "image/png")
+                rename_content_type_override(ct_root, old_part, new_part, "image/png")
+                optimized_images += 1
+
+            elif ext in ("png", "jpg", "jpeg"):
+                if not _is_pure_bitmap_media(zf, info_by_part, item.references):
+                    continue
+                old_part = item.info.part_path
+                raw = zf.read(info_by_part[old_part])
+                new_bytes, _ = _optimize_existing_bitmap(
+                    raw,
+                    ext,
+                    downsample=options.downsample_images,
+                    max_dim=options.max_image_dimension,
+                    jpeg_quality=options.jpeg_quality,
+                    optimize_png=options.optimize_png_lossless,
+                )
+                if new_bytes is not None:
+                    replacements[old_part] = new_bytes
+                    optimized_images += 1
+
+    # Apply batched .rels rewrites
+    for rels_path, rid_to_target in rels_updates.items():
+        raw = replacements.get(rels_path)
+        if raw is None:
+            raw = zf.read(info_by_part[rels_path])
+        rels_root = parse_xml_bytes(raw)
+        for child in rels_root:
+            if local_name(child.tag) == "Relationship":
+                rid = (child.get("Id") or "").strip()
+                if rid in rid_to_target:
+                    child.set("Target", rid_to_target[rid])
+        replacements[rels_path] = serialize_xml(rels_root)
+
+    # Apply batched <ForeignData CompressionType="PNG"/> rewrites
+    for owner_part, rids in owner_foreign_updates.items():
+        raw = replacements.get(owner_part)
+        if raw is None:
+            raw = zf.read(info_by_part[owner_part])
+        owner_root = parse_xml_bytes(raw)
+        for elem in owner_root.iter():
+            if local_name(elem.tag) != "ForeignData":
+                continue
+            matched = False
+            for child in elem:
+                if local_name(child.tag) == "Rel":
+                    rid = (child.get(R_ID_ATTR) or child.get("id") or "").strip()
+                    if rid in rids:
+                        matched = True
+                        break
+            if matched:
+                elem.set("CompressionType", "PNG")
+                if "CompressionLevel" in elem.attrib:
+                    del elem.attrib["CompressionLevel"]
+        replacements[owner_part] = serialize_xml(owner_root)
+
+    return removed_orphaned, converted_bmp, optimized_images, warnings, skipped_items

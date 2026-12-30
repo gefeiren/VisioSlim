@@ -1,4 +1,4 @@
-"""Modern light-engineering design tokens and centralized PyQt5 QSS."""
+"""Modern light-engineering design tokens and centralized PyQt5 QSS (High-DPI safe)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ COLORS = {
     "primary": "#2563EB",
     "primary_hover": "#1D4ED8",
     "primary_soft": "#EFF6FF",
+    "deep": "#0F172A",
+    "deep_hover": "#1E293B",
     "success": "#16A34A",
     "success_soft": "#F0FDF4",
     "warning": "#D97706",
@@ -31,7 +33,7 @@ MONO_FONT_FAMILIES = ("Cascadia Mono", "Consolas", "Microsoft YaHei UI", "Micros
 APP_QSS = f"""
 QWidget {{
     font-family: {UI_FONT_CSS};
-    font-size: 13px;
+    font-size: 9.5pt;
     color: {COLORS['text_primary']};
 }}
 
@@ -48,8 +50,8 @@ QToolTip {{
     color: #FFFFFF;
     border: none;
     border-radius: 4px;
-    padding: 4px 8px;
-    font-size: 12px;
+    padding: 5px 8px;
+    font-size: 9pt;
 }}
 
 QMenu {{
@@ -75,13 +77,13 @@ QFrame#TopHeader {{
 }}
 
 QLabel#BrandTitle {{
-    font-size: 16px;
+    font-size: 12pt;
     font-weight: 700;
     color: {COLORS['text_primary']};
 }}
 
 QLabel#HeaderFileLabel {{
-    font-size: 13px;
+    font-size: 9.5pt;
     font-weight: 600;
     color: {COLORS['text_primary']};
 }}
@@ -91,8 +93,8 @@ QLabel#HeaderMetaPill {{
     color: {COLORS['text_secondary']};
     border: 1px solid {COLORS['border_default']};
     border-radius: 10px;
-    padding: 2px 10px;
-    font-size: 11px;
+    padding: 3px 10px;
+    font-size: 8.5pt;
     font-weight: 600;
 }}
 
@@ -105,7 +107,7 @@ QFrame#SurfaceCard, QFrame#KpiCard, QFrame#ConfigPanel, QFrame#DropZoneCard, QFr
 QFrame#DropZoneInner {{
     background-color: {COLORS['bg_canvas']};
     border: 2px dashed {COLORS['border_strong']};
-    border-radius: 12px;
+    border-radius: 10px;
 }}
 
 QFrame#DropZoneInner[dragActive="true"] {{
@@ -113,31 +115,37 @@ QFrame#DropZoneInner[dragActive="true"] {{
     border: 2px dashed {COLORS['primary']};
 }}
 
+QFrame#ModeHintBox {{
+    background-color: {COLORS['bg_canvas']};
+    border: 1px solid {COLORS['border_default']};
+    border-radius: 8px;
+}}
+
 QLabel#KpiTitle {{
-    font-size: 12px;
+    font-size: 9pt;
     font-weight: 500;
     color: {COLORS['text_secondary']};
 }}
 
 QLabel#KpiValue {{
-    font-size: 20px;
+    font-size: 15pt;
     font-weight: 700;
     color: {COLORS['text_primary']};
 }}
 
 QLabel#KpiSub {{
-    font-size: 11px;
+    font-size: 8.5pt;
     color: {COLORS['text_muted']};
 }}
 
 QLabel#SectionHeading {{
-    font-size: 13px;
+    font-size: 9.5pt;
     font-weight: 700;
     color: {COLORS['text_primary']};
 }}
 
 QLabel#MutedHint {{
-    font-size: 11.5px;
+    font-size: 8.5pt;
     color: {COLORS['text_secondary']};
 }}
 
@@ -146,8 +154,9 @@ QLabel#SafetyPill {{
     color: {COLORS['success']};
     border: 1px solid #BBF7D0;
     border-radius: 10px;
-    padding: 2px 10px;
-    font-size: 11px;
+    padding: 3px 12px;
+    min-height: 18px;
+    font-size: 8.5pt;
     font-weight: 600;
 }}
 
@@ -162,8 +171,9 @@ QPushButton {{
     color: {COLORS['text_primary']};
     border: 1px solid {COLORS['border_strong']};
     border-radius: 6px;
-    padding: 6px 12px;
-    font-size: 12.5px;
+    min-height: 28px;
+    padding: 4px 12px;
+    font-size: 9pt;
     font-weight: 600;
 }}
 
@@ -182,8 +192,10 @@ QPushButton[variant="primary"] {{
     background-color: {COLORS['primary']};
     color: #FFFFFF;
     border: 1px solid {COLORS['primary']};
-    padding: 9px 16px;
-    font-size: 13px;
+    min-height: 36px;
+    padding: 6px 16px;
+    font-size: 9.5pt;
+    font-weight: 600;
 }}
 
 QPushButton[variant="primary"]:hover {{
@@ -197,11 +209,33 @@ QPushButton[variant="primary"]:disabled {{
     color: #FFFFFF;
 }}
 
+QPushButton[variant="deep"] {{
+    background-color: {COLORS['deep']};
+    color: #FFFFFF;
+    border: 1px solid {COLORS['deep']};
+    min-height: 36px;
+    padding: 6px 16px;
+    font-size: 9.5pt;
+    font-weight: 600;
+}}
+
+QPushButton[variant="deep"]:hover {{
+    background-color: {COLORS['deep_hover']};
+    border-color: {COLORS['deep_hover']};
+}}
+
+QPushButton[variant="deep"]:disabled {{
+    background-color: #94A3B8;
+    border-color: #94A3B8;
+    color: #FFFFFF;
+}}
+
 QPushButton[variant="success"] {{
     background-color: {COLORS['success']};
     color: #FFFFFF;
     border: 1px solid {COLORS['success']};
-    padding: 7px 14px;
+    min-height: 28px;
+    padding: 4px 14px;
 }}
 
 QPushButton[variant="success"]:hover {{
@@ -212,7 +246,8 @@ QPushButton[variant="ghost"] {{
     background-color: transparent;
     border: 1px solid transparent;
     color: {COLORS['primary']};
-    padding: 4px 8px;
+    min-height: 26px;
+    padding: 3px 8px;
 }}
 
 QPushButton[variant="ghost"]:hover {{
@@ -223,6 +258,8 @@ QPushButton[variant="danger"] {{
     background-color: {COLORS['danger_soft']};
     color: {COLORS['danger']};
     border: 1px solid #FECACA;
+    min-height: 30px;
+    padding: 4px 12px;
 }}
 
 QPushButton[variant="danger"]:hover {{
@@ -234,8 +271,9 @@ QLineEdit, QComboBox {{
     color: {COLORS['text_primary']};
     border: 1px solid {COLORS['border_strong']};
     border-radius: 6px;
-    padding: 5px 8px;
-    font-size: 12.5px;
+    min-height: 28px;
+    padding: 2px 8px;
+    font-size: 9pt;
 }}
 
 QLineEdit:focus, QComboBox:focus {{
@@ -245,7 +283,7 @@ QLineEdit:focus, QComboBox:focus {{
 QCheckBox {{
     spacing: 8px;
     color: {COLORS['text_primary']};
-    font-size: 12.5px;
+    font-size: 9pt;
 }}
 
 QCheckBox::indicator {{
@@ -271,11 +309,11 @@ QTabWidget::pane {{
 QTabBar::tab {{
     background-color: transparent;
     color: {COLORS['text_secondary']};
-    padding: 8px 14px;
+    padding: 7px 14px;
     margin-right: 4px;
     border-bottom: 2px solid transparent;
     font-weight: 600;
-    font-size: 12.5px;
+    font-size: 9pt;
 }}
 
 QTabBar::tab:selected {{
@@ -306,7 +344,7 @@ QHeaderView::section {{
     border: none;
     border-bottom: 1px solid {COLORS['border_default']};
     padding: 6px 8px;
-    font-size: 12px;
+    font-size: 8.5pt;
     font-weight: 600;
 }}
 
@@ -315,8 +353,8 @@ QProgressBar {{
     border: 1px solid {COLORS['border_default']};
     border-radius: 6px;
     text-align: center;
-    height: 16px;
-    font-size: 11px;
+    min-height: 18px;
+    font-size: 8.5pt;
     color: {COLORS['text_primary']};
 }}
 
@@ -329,7 +367,7 @@ QStatusBar {{
     background-color: {COLORS['bg_surface']};
     border-top: 1px solid {COLORS['border_default']};
     color: {COLORS['text_secondary']};
-    font-size: 12px;
+    font-size: 8.5pt;
 }}
 
 QScrollArea {{

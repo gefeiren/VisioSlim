@@ -76,6 +76,7 @@ class MainWindow(QMainWindow):
         self._current_file: str | None = None
         self._report: InspectionReport | None = None
         self._last_failed_action: str = ""
+        self._last_slim_mode: str = "basic"
 
         self._inspect_thread: QThread | None = None
         self._inspect_worker: InspectWorker | None = None
@@ -106,7 +107,7 @@ class MainWindow(QMainWindow):
         # 1. Top Header Bar (52px)
         header = QFrame()
         header.setObjectName("TopHeader")
-        header.setFixedHeight(52)
+        header.setMinimumHeight(54)
         h_layout = QHBoxLayout(header)
         h_layout.setContentsMargins(16, 0, 16, 0)
         h_layout.setSpacing(12)
@@ -271,7 +272,7 @@ class MainWindow(QMainWindow):
         scroll.setWidget(self._insights_container)
         layout.addWidget(scroll)
 
-        lbl_top = QLabel("体积 Top 10（右键复制位置）")
+        lbl_top = QLabel("体积 Top 10")
         lbl_top.setObjectName("SectionHeading")
         layout.addWidget(lbl_top)
 
@@ -378,7 +379,7 @@ class MainWindow(QMainWindow):
         table.setSelectionMode(QTableView.SingleSelection)
         table.setSortingEnabled(True)
         table.verticalHeader().setVisible(False)
-        table.verticalHeader().setDefaultSectionSize(30)
+        table.verticalHeader().setDefaultSectionSize(32)
         table.horizontalHeader().setStretchLastSection(True)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         table.setItemDelegateForColumn(badge_col, self._badge_delegate)
@@ -391,11 +392,11 @@ class MainWindow(QMainWindow):
     def _build_config_panel(self) -> QFrame:
         panel = QFrame()
         panel.setObjectName("ConfigPanel")
-        panel.setFixedWidth(320)
+        panel.setFixedWidth(340)
 
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(12)
+        layout.setSpacing(10)
 
         heading = QLabel("清理选项")
         heading.setObjectName("SectionHeading")
@@ -440,10 +441,10 @@ class MainWindow(QMainWindow):
         r_layout = QVBoxLayout(self._risk_card)
         r_layout.setContentsMargins(10, 8, 10, 8)
         r_layout.setSpacing(4)
-        r_title = QLabel("需手动处理项")
-        r_title.setStyleSheet(f"border: none; font-weight: 700; font-size: 12px; color: {COLORS['warning']};")
+        r_title = QLabel("提示")
+        r_title.setStyleSheet(f"border: none; font-weight: 700; font-size: 9pt; color: {COLORS['warning']};")
         self._risk_detail_lbl = QLabel("")
-        self._risk_detail_lbl.setStyleSheet(f"border: none; font-size: 11.5px; color: {COLORS['text_secondary']};")
+        self._risk_detail_lbl.setStyleSheet(f"border: none; font-size: 8.5pt; color: {COLORS['text_secondary']};")
         self._risk_detail_lbl.setWordWrap(True)
         r_layout.addWidget(r_title)
         r_layout.addWidget(self._risk_detail_lbl)
@@ -471,11 +472,35 @@ class MainWindow(QMainWindow):
         self._est_summary_lbl.setWordWrap(True)
         layout.addWidget(self._est_summary_lbl)
 
-        self._slim_btn = QPushButton("开始瘦身")
-        self._slim_btn.setProperty("variant", "primary")
-        self._slim_btn.setCursor(Qt.PointingHandCursor)
-        self._slim_btn.clicked.connect(self._start_slimming)
-        layout.addWidget(self._slim_btn)
+        self._action_btns_box = QWidget()
+        act_layout = QVBoxLayout(self._action_btns_box)
+        act_layout.setContentsMargins(0, 4, 0, 0)
+        act_layout.setSpacing(6)
+
+        self._basic_slim_btn = QPushButton("初级清理")
+        self._basic_slim_btn.setProperty("variant", "primary")
+        self._basic_slim_btn.setMinimumHeight(36)
+        self._basic_slim_btn.setToolTip("无损清理：未用母版、自定义图案、孤立图片与 BMP 转 PNG")
+        self._basic_slim_btn.setCursor(Qt.PointingHandCursor)
+        self._basic_slim_btn.clicked.connect(lambda: self._start_slimming(mode="basic"))
+        basic_desc = QLabel("无损清理，不改变画质")
+        basic_desc.setObjectName("MutedHint")
+
+        self._deep_slim_btn = QPushButton("深度清理")
+        self._deep_slim_btn.setProperty("variant", "deep")
+        self._deep_slim_btn.setMinimumHeight(36)
+        self._deep_slim_btn.setToolTip("在初级清理基础上：大图长边限 1600px / JPEG 82 / TIFF 转 PNG / 折线抽稀 / ZIP 最高压缩")
+        self._deep_slim_btn.setCursor(Qt.PointingHandCursor)
+        self._deep_slim_btn.clicked.connect(lambda: self._start_slimming(mode="deep"))
+        deep_desc = QLabel("压缩大图与折线，体积更小")
+        deep_desc.setObjectName("MutedHint")
+
+        act_layout.addWidget(self._basic_slim_btn)
+        act_layout.addWidget(basic_desc)
+        act_layout.addSpacing(4)
+        act_layout.addWidget(self._deep_slim_btn)
+        act_layout.addWidget(deep_desc)
+        layout.addWidget(self._action_btns_box)
 
         self._opt_progress_box = QWidget()
         opt_layout = QVBoxLayout(self._opt_progress_box)
@@ -703,7 +728,7 @@ class MainWindow(QMainWindow):
         if report.high_density_polyline_pages:
             risk_parts.append(f"{len(report.high_density_polyline_pages)} 页超密折线")
         if risk_parts:
-            self._risk_detail_lbl.setText("含 " + "、".join(risk_parts) + "，不自动改写，可在左侧查看位置。")
+            self._risk_detail_lbl.setText(" · ".join(risk_parts))
             self._risk_card.setVisible(True)
         else:
             self._risk_card.setVisible(False)
@@ -713,7 +738,22 @@ class MainWindow(QMainWindow):
 
         self._update_estimated_summary()
 
-    def _current_options(self) -> SlimOptions:
+    def _current_options(self, mode: str = "basic") -> SlimOptions:
+        if mode == "deep":
+            base = SlimOptions.deep()
+            return SlimOptions(
+                remove_unused_ordinary_masters=self._chk_ordinary.isChecked(),
+                remove_unused_pattern_masters=self._chk_patterns.isChecked(),
+                remove_orphaned_media=self._chk_orphaned.isChecked(),
+                convert_bmp_to_png=self._chk_bmp.isChecked(),
+                optimize_png_lossless=base.optimize_png_lossless,
+                downsample_images=base.downsample_images,
+                max_image_dimension=base.max_image_dimension,
+                jpeg_quality=base.jpeg_quality,
+                simplify_polylines=base.simplify_polylines,
+                polyline_tolerance=base.polyline_tolerance,
+                recompress_zip_max=base.recompress_zip_max,
+            )
         return SlimOptions(
             remove_unused_ordinary_masters=self._chk_ordinary.isChecked(),
             remove_unused_pattern_masters=self._chk_patterns.isChecked(),
@@ -724,7 +764,7 @@ class MainWindow(QMainWindow):
     def _update_estimated_summary(self) -> None:
         if self._report is None:
             return
-        opts = self._current_options()
+        opts = self._current_options("basic")
         uncomp_save = self._report.estimated_uncompressed_savings(opts)
         disk_low, disk_high = self._report.estimated_disk_savings_range(opts)
 
@@ -738,8 +778,9 @@ class MainWindow(QMainWindow):
             f"解压体积 | {disk_text}",
             accent_color=COLORS["success"] if uncomp_save > 0 else None,
         )
-        self._est_summary_lbl.setText(f"预计释放解压体积 {format_bytes(uncomp_save)}（{disk_text}）")
-        self._slim_btn.setEnabled(opts.any_enabled())
+        self._est_summary_lbl.setText(f"预计释放：{format_bytes(uncomp_save)}")
+        self._basic_slim_btn.setEnabled(opts.any_enabled())
+        self._deep_slim_btn.setEnabled(True)
 
     def _jump_to_tab_filter(self, target_tab: str, filter_key: str) -> None:
         tab_index = {"masters": 1, "media": 2, "pages": 3}.get(target_tab, 0)
@@ -786,12 +827,13 @@ class MainWindow(QMainWindow):
             self._rescan_btn,
         ):
             widget.setEnabled(not active)
-        self._slim_btn.setVisible(not active)
+        self._action_btns_box.setVisible(not active)
         self._opt_progress_box.setVisible(active)
 
-    def _start_slimming(self) -> None:
+    def _start_slimming(self, mode: str = "basic") -> None:
         if self._report is None or self._slim_thread is not None:
             return
+        self._last_slim_mode = mode
         out_path = self._output_edit.text().strip()
         if not out_path:
             out_path = str(resolve_default_output_path(self._report.source_path))
@@ -808,16 +850,17 @@ class MainWindow(QMainWindow):
         self._alert_banner.setVisible(False)
         self._completion_banner.setVisible(False)
         self._opt_progress.setValue(0)
-        self._opt_stage_lbl.setText("正在处理...")
+        mode_label = "深度清理" if mode == "deep" else "初级清理"
+        self._opt_stage_lbl.setText(f"正在执行{mode_label}...")
         self._set_optimizing_ui(True)
-        self._status_lbl.setText("正在瘦身...")
+        self._status_lbl.setText(f"正在执行{mode_label}...")
 
         self._slim_cancel = threading.Event()
         thread = QThread(self)
         worker = SlimWorker(
             source_path=self._report.source_path,
             output_path=out_path,
-            options=self._current_options(),
+            options=self._current_options(mode),
             cancel_event=self._slim_cancel,
         )
         worker.moveToThread(thread)
@@ -878,7 +921,7 @@ class MainWindow(QMainWindow):
     def _retry_last_action(self) -> None:
         self._alert_banner.setVisible(False)
         if self._last_failed_action == "slim":
-            self._start_slimming()
+            self._start_slimming(mode=self._last_slim_mode)
         elif self._current_file:
             self.load_file(self._current_file)
 

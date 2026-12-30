@@ -72,7 +72,7 @@ class MastersTableModel(QAbstractTableModel):
             if col == 4:
                 return item.status_label
             if col == 5:
-                return item.reach_reason or ("未引用，可清理" if item.removable else "")
+                return item.reach_reason or ("未引用" if item.removable else "")
 
         if role == SORT_ROLE:
             if col == 0:
@@ -176,11 +176,11 @@ class MediaTableModel(QAbstractTableModel):
                 if item.bmp_skip_reason:
                     return item.bmp_skip_reason
                 if item.is_large_emf:
-                    return "建议在 Visio 中手动替换"
+                    return "巨型图元"
                 if item.is_bmp and item.bmp_convertible:
-                    return "可无损转为 PNG"
+                    return "可转 PNG"
                 if item.is_orphaned:
-                    return "未引用，可清理"
+                    return "未引用"
                 return ""
 
         if role == SORT_ROLE:

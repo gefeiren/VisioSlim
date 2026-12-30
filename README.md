@@ -10,21 +10,26 @@ Microsoft Visio（`.vsdx`）文件体积诊断与无损清理工具。无需安�
 
 ## 功能与边界
 
-**默认执行的无损清理（可逐项开关）：**
+**初级清理（默认，无损，可逐项开关）：**
 - 清理零引用的普通母版与自定义图案母版（扫描页面、背景页、`document.xml`、`<StyleSheet>` 及嵌套母版传递闭包，保留系统母版，对缺少 `USE(...)` 公式的高数值图案触发保守保护）。
 - 清理 `visio/media/` 中未被引用的孤立媒体文件。
 - 将纯外置位图引用的 `.bmp` 无损转为 `.png`（仅在体积严格变小时替换，并同步更新 `.rels`、`[Content_Types].xml` 与 `<ForeignData CompressionType="PNG">`）。
 - 写入前执行 8 项 OPC / XML 完整性校验，通过临时文件原子写出，默认输出 `<原文件名>_slim.vsdx`，不覆盖源文件。
 
+**深度清理（可选，`--deep` 或界面“深度清理”按钮）：**
+- 在初级清理基础上，对超大位图执行降采样与重压（长边限 1600 px、JPEG 质量 82、PNG 最高级重压、TIFF 转 PNG，严格仅在体积变小时替换）。
+- 对单条 >= 300 顶点的纯数值 `POLYLINE` 折线执行迭代式 Douglas-Peucker 抽稀（默认容差 `0.002`，保护闭合回路与非数值子表达式）。
+- 使用 ZIP 最高压缩级别（level 9）重新打包。
+
 **仅诊断定位、不自动修改：**
-- 巨型 `.emf` / `.wmf` 图元文件（>= 10 MB 解压体积）与高顶点数 `POLYLINE` 折线（单页 >= 20,000 顶点），在界面与报告中给出页名、文件名和 Shape ID 供回 Visio 手动处理。
+- 巨型 `.emf` / `.wmf` 图元文件（>= 10 MB 解压体积）在界面与报告中给出页名和文件名供回 Visio 手动处理。
 - OLE 内嵌对象与内联 Base64 资源原样保留。
 
 ## 快速开始
 
 ### Windows 便携版（免安装 Python）
 
-在 [Releases](https://github.com/gefeiren/VisioSlim/releases) 下载并解压 `VisioSlim-v0.1.0-win64-portable.zip` 到任意目录，双击 `VisioSlim.exe` 启动桌面界面。如需在开始菜单检索启动，可运行目录内的 `创建开始菜单快捷方式.bat`。
+在 [Releases](https://github.com/gefeiren/VisioSlim/releases) 下载并解压 `VisioSlim-v0.2.0-win64-portable.zip` 到任意目录，双击 `VisioSlim.exe` 启动桌面界面。如需在开始菜单检索启动，可运行目录内的 `创建开始菜单快捷方式.bat`。
 
 ### 源码与命令行
 
@@ -38,9 +43,10 @@ pip install -e .[gui]
 # 启动桌面界面
 pythonw launch_visioslim.pyw
 
-# 命令行只读诊断与无损瘦身
+# 命令行只读诊断与瘦身（默认初级无损，可加 --deep 启用深度清理）
 visio-slim inspect path/to/diagram.vsdx
 visio-slim slim path/to/diagram.vsdx
+visio-slim slim path/to/diagram.vsdx --deep
 ```
 
 ## 文档
@@ -57,7 +63,7 @@ pip install -e .[gui,dev,build]
 # 运行单元测试
 pytest -q
 
-# 构建 Windows 便携版 ZIP（产物位于 dist/VisioSlim-v0.1.0-win64-portable.zip）
+# 构建 Windows 便携版 ZIP（产物位于 dist/VisioSlim-v0.2.0-win64-portable.zip）
 python scripts/build_release.py
 ```
 

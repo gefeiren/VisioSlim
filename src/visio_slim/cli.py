@@ -80,11 +80,19 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
 
 
 def _cmd_slim(args: argparse.Namespace) -> int:
+    base = SlimOptions.deep() if args.deep else SlimOptions.basic()
     options = SlimOptions(
-        remove_unused_ordinary_masters=not args.keep_ordinary_masters,
-        remove_unused_pattern_masters=not args.keep_patterns,
-        remove_orphaned_media=not args.keep_orphaned_media,
-        convert_bmp_to_png=not args.keep_bmp,
+        remove_unused_ordinary_masters=base.remove_unused_ordinary_masters and not args.keep_ordinary_masters,
+        remove_unused_pattern_masters=base.remove_unused_pattern_masters and not args.keep_patterns,
+        remove_orphaned_media=base.remove_orphaned_media and not args.keep_orphaned_media,
+        convert_bmp_to_png=base.convert_bmp_to_png and not args.keep_bmp,
+        optimize_png_lossless=base.optimize_png_lossless,
+        downsample_images=base.downsample_images,
+        max_image_dimension=base.max_image_dimension,
+        jpeg_quality=base.jpeg_quality,
+        simplify_polylines=base.simplify_polylines,
+        polyline_tolerance=base.polyline_tolerance,
+        recompress_zip_max=base.recompress_zip_max,
     )
     result = slim_vsdx(
         source_path=args.file,
@@ -107,9 +115,12 @@ def _cmd_slim(args: argparse.Namespace) -> int:
         f"  母版清理: 普通 {result.removed_ordinary_masters:,} + 图案 {result.removed_pattern_masters:,} "
         f"(剩余 {result.after_masters_count:,})"
     )
+    extra_media = f" + 图片重压/降采样 {result.optimized_image_count}" if result.optimized_image_count else ""
     print(
-        f"  媒体优化: 孤立清理 {result.removed_orphaned_media} + BMP转PNG {result.converted_bmp_count}"
+        f"  媒体优化: 孤立清理 {result.removed_orphaned_media} + BMP转PNG {result.converted_bmp_count}{extra_media}"
     )
+    if result.simplified_polyline_vertices:
+        print(f"  折线简化: 移除 {result.simplified_polyline_vertices:,} 个冗余顶点")
     print(f"  OPC 自检: {'PASS' if result.validation.passed else 'FAIL'} | 耗时: {result.elapsed_seconds:.2f}s")
 
     if result.skipped_items:
@@ -158,6 +169,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_slim = sub.add_parser("slim", help="生成无损瘦身副本（默认不修改源文件）")
     p_slim.add_argument("file", type=Path, help="源 .vsdx 文件路径")
     p_slim.add_argument("-o", "--output", type=Path, default=None, help="输出 .vsdx 路径（默认同目录 _slim.vsdx）")
+    p_slim.add_argument("--deep", action="store_true", help="启用深度清理（大图降采样、重压图片、简化超密折线与最大 ZIP 压缩）")
     p_slim.add_argument("--keep-ordinary-masters", action="store_true", help="保留未使用的普通母版")
     p_slim.add_argument("--keep-patterns", action="store_true", help="保留零引用的自定义图案母版")
     p_slim.add_argument("--keep-orphaned-media", action="store_true", help="保留孤立媒体文件")

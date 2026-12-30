@@ -108,8 +108,9 @@ def test_build_shortcut_spec_frozen_mode_targets_exe_directly_and_resolves_meipa
 def test_build_release_helpers_generate_extras_args_and_portable_zip(tmp_path: Path) -> None:
     mod = _load_build_release_module()
 
+    import visio_slim
     version = mod.read_project_version()
-    assert version == "0.1.0"
+    assert version == visio_slim.__version__
 
     ico = generate_app_icon(tmp_path / "visio_slim.ico")
     cmd = mod.build_pyinstaller_args(icon_path=ico, dist_dir=tmp_path / "dist", work_dir=tmp_path / "work")

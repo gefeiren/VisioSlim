@@ -11,10 +11,16 @@ VisioSlim 用于检查 Microsoft Visio（`.vsdx`）文件的体积构成，并�
 - **孤立图片**：清理 `visio/media/` 下不被任何 `.rels` 引用的残留媒体文件（含删除未用母版后新释放的媒体）。
 - **外置 `.bmp` 无损转 `.png`**：仅当某 `.bmp` 的全部引用均为外置位图（`ForeignType="Bitmap"` + `<Rel>`）、色彩模式受支持（`1` / `L` / `P` / `RGB` / `RGBA`）且转码后 PNG 字节数严格小于原 BMP 时才执行替换，同时同步更新 `.rels`、`[Content_Types].xml` 和 `<ForeignData CompressionType="PNG">`。
 
+### 可选的深度清理（`--deep` 或界面「深度清理」按钮）
+
+- **位图降采样与重压**：在保留原始图片类型或将纯外置 `.tif`/`.tiff` 转为 `.png` 的前提下，将超长边位图缩放至不超过 1600 px（Lanczos），PNG 采用最高压缩级别重压，JPEG 采用质量 82 重编码；严格仅在结果字节数小于原图时替换。
+- **超密 `POLYLINE` 折线抽稀**：对单条含 300 个以上纯数值顶点的 `POLYLINE` 公式执行迭代式 Douglas-Peucker 简化（默认容差 `0.002`），自动保护闭合回路并跳过含非数值子表达式的公式。
+- **最高级别 ZIP 重打包**：以 deflate level 9 重新压缩输出 `.vsdx`。
+
 ### 仅诊断报告、不自动修改的内容
 
 - **巨型 `.emf` / `.wmf` 图元文件**（解压体积 >= 10 MB）：在报告中标注文件名、体积与所在页面，供回 Visio 手动替换或处理。
-- **高顶点数 `POLYLINE` 折线**（单页累计顶点数 >= 20,000）：在报告中列出页名、顶点数及热点 Shape ID，当前版本不做几何抽稀。
+- **高顶点数 `POLYLINE` 折线（初级模式下）**：初级无损模式仅列出页名、顶点数及热点 Shape ID，不改动几何；需要压缩折线体积时可改用深度清理模式。
 - **OLE 内嵌对象与内联 Base64 数据**：凡涉及 `ForeignType="Object"` 或非标准外置位图引用的资源一律原样保留。
 - **系统保留母版**：如动态连接线（`MasterType="541"`）、主题/数据图形等非普通母版类型一律保留。
 
@@ -27,7 +33,7 @@ VisioSlim 用于检查 Microsoft Visio（`.vsdx`）文件的体积构成，并�
 
 ## 2. 方式一：Windows 便携版 ZIP（免安装 Python）
 
-适用于不想配置 Python 环境的 Windows 用户。从 Releases 下载（或自行构建）`VisioSlim-v0.1.0-win64-portable.zip`，将压缩包内的 `VisioSlim/` 文件夹完整解压到任意目录。
+适用于不想配置 Python 环境的 Windows 用户。从 Releases 下载（或自行构建）`VisioSlim-v0.2.0-win64-portable.zip`，将压缩包内的 `VisioSlim/` 文件夹完整解压到任意目录。
 
 解压后的目录结构：
 
@@ -94,7 +100,7 @@ visio-slim gui path/to/diagram.vsdx
    - **母版与图案** / **图片** / **页面**：支持关键字搜索、状态筛选与列排序。在表格行上**右键可复制定位信息**（页名、Shape ID 或媒体文件名），便于回到 Visio 中定位巨型 EMF 或超密折线。
 5. **右侧清理选项与输出路径**：
    - 4 项无损清理默认全选，取消勾选会实时更新预计释放体积；若文档含巨型 EMF 或超密折线，右侧会显示只读提示。
-   - 确认「另存为」路径后点击「开始瘦身」。完成后顶部显示前后体积对比与校验状态，可直接点击打开输出目录或调用系统默认程序（Visio）打开验证。
+   - 确认「另存为」路径后可选择「初级清理」（无损，不改变画质）或「深度清理」（大图限 1600 px / JPEG 82 / TIFF 转 PNG / 折线抽稀 / ZIP 最高压缩）。完成后顶部显示前后体积对比与校验状态，可直接点击打开输出目录或调用系统默认程序（Visio）打开验证。
 
 ---
 
@@ -135,6 +141,7 @@ visio-slim slim <file> [-o OUTPUT] [--keep-ordinary-masters] [--keep-patterns] \
 | :--- | :--- |
 | `file` | 源 `.vsdx` 文件路径（必填） |
 | `-o`, `--output` | 输出 `.vsdx` 路径；省略时默认输出同目录 `<原文件名>_slim.vsdx` |
+| `--deep` | 启用深度清理（大图降采样、重压图片、TIFF 转 PNG、简化超密折线与最大 ZIP 压缩） |
 | `--keep-ordinary-masters` | 保留未使用的普通母版 |
 | `--keep-patterns` | 保留零引用的自定义图案母版 |
 | `--keep-orphaned-media` | 保留孤立媒体文件 |
@@ -144,8 +151,11 @@ visio-slim slim <file> [-o OUTPUT] [--keep-ordinary-masters] [--keep-patterns] \
 示例：
 
 ```bash
-# 使用默认全部无损项，输出 diagram_slim.vsdx
+# 使用默认初级无损清理，输出 diagram_slim.vsdx
 visio-slim slim diagram.vsdx
+
+# 启用深度清理（含大图降采样与超密折线抽稀）
+visio-slim slim diagram.vsdx --deep
 
 # 指定输出路径，且跳过 BMP 转 PNG
 visio-slim slim path/to/diagram.vsdx -o path/to/output.vsdx --keep-bmp
@@ -223,4 +233,4 @@ pytest -q
 python scripts/build_release.py
 ```
 
-构建完成后，产物位于 `dist/VisioSlim-v0.1.0-win64-portable.zip`，终端会打印压缩包大小与 SHA-256 校验值。
+构建完成后，产物位于 `dist/VisioSlim-v0.2.0-win64-portable.zip`，终端会打印压缩包大小与 SHA-256 校验值。

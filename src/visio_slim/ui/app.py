@@ -85,6 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     app = QApplication([sys.argv[0], *args])
+    app.setStyle("Fusion")
     app.setApplicationName("VisioSlim")
     _configure_app_font(app)
     app.setStyleSheet(APP_QSS)

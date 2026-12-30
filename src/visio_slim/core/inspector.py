@@ -242,7 +242,7 @@ def _build_insights(
                 severity=severity,
                 category="masters",
                 title=f"{len(removable_patterns):,} 个未用自定义图案（{format_bytes(total_u)}）",
-                detail="零引用自定义图案，可直接清理",
+                detail="未引用",
                 target_tab="masters",
                 filter_key="removable_pattern",
                 impact_uncompressed_bytes=total_u,
@@ -257,7 +257,7 @@ def _build_insights(
                 severity="warning" if total_u >= 2 * 1024 * 1024 else "info",
                 category="masters",
                 title=f"{len(removable_ordinary):,} 个未用母版（{format_bytes(total_u)}）",
-                detail="页面未引用，可直接清理",
+                detail="未引用",
                 target_tab="masters",
                 filter_key="removable_ordinary",
                 impact_uncompressed_bytes=total_u,
@@ -269,13 +269,13 @@ def _build_insights(
         total_u = sum(m.uncompressed_bytes for m in large_emfs)
         top = max(large_emfs, key=lambda m: m.uncompressed_bytes)
         loc = "、".join(top.page_names) if top.page_names else (top.referenced_by[0] if top.referenced_by else "")
-        loc_part = f"，{loc}" if loc else ""
+        loc_part = f" · {loc}" if loc else ""
         insights.append(
             InsightItem(
                 severity="critical",
                 category="media",
-                title=f"{len(large_emfs)} 个巨型 EMF（共 {format_bytes(total_u)}）",
-                detail=f"最大 {top.filename}（{format_bytes(top.uncompressed_bytes)}{loc_part}），建议在 Visio 中手动替换",
+                title=f"{len(large_emfs)} 个巨型 EMF（{format_bytes(total_u)}）",
+                detail=f"{top.filename}（{format_bytes(top.uncompressed_bytes)}{loc_part}）",
                 target_tab="media",
                 filter_key="large_emf",
                 impact_uncompressed_bytes=total_u,
@@ -289,8 +289,8 @@ def _build_insights(
             InsightItem(
                 severity="warning" if total_u >= 5 * 1024 * 1024 else "info",
                 category="media",
-                title=f"{len(convertible_bmps)} 张未压缩 BMP（{format_bytes(total_u)}）",
-                detail="可无损转为 PNG",
+                title=f"{len(convertible_bmps)} 张 BMP（{format_bytes(total_u)}）",
+                detail="可转 PNG",
                 target_tab="media",
                 filter_key="bmp",
                 impact_uncompressed_bytes=total_u,
@@ -305,7 +305,7 @@ def _build_insights(
                 severity="warning" if total_u >= 1024 * 1024 else "info",
                 category="media",
                 title=f"{len(orphaned_media)} 个孤立图片（{format_bytes(total_u)}）",
-                detail="未被页面引用，可直接清理",
+                detail="未引用",
                 target_tab="media",
                 filter_key="orphaned",
                 impact_uncompressed_bytes=total_u,
@@ -316,13 +316,13 @@ def _build_insights(
     if dense_pages:
         dense_pages.sort(key=lambda p: p.polyline_vertices, reverse=True)
         top_page = dense_pages[0]
-        hotspot_hint = f" Shape {top_page.top_hotspots[0].shape_id}" if top_page.top_hotspots else ""
+        hotspot_hint = f" · Shape {top_page.top_hotspots[0].shape_id}" if top_page.top_hotspots else ""
         insights.append(
             InsightItem(
                 severity="warning",
                 category="pages",
-                title=f"{len(dense_pages)} 页含超密折线（最高 {top_page.polyline_vertices:,} 点）",
-                detail=f"{top_page.display_name}{hotspot_hint}，建议降采样后重贴",
+                title=f"{len(dense_pages)} 页超密折线（最高 {top_page.polyline_vertices:,} 点）",
+                detail=f"{top_page.display_name}{hotspot_hint}",
                 target_tab="pages",
                 filter_key="polyline",
                 impact_uncompressed_bytes=top_page.uncompressed_bytes,

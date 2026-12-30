@@ -19,6 +19,7 @@ from visio_slim.core.opc import (
     parse_xml_bytes,
     serialize_xml,
 )
+from visio_slim.core.polyline_optimizer import apply_polyline_simplification
 from visio_slim.core.reference_graph import (
     analyze_master_reachability,
     apply_master_gc,
@@ -126,18 +127,32 @@ def slim_vsdx(
             replacements=replacements,
         )
 
-        # Stage 2: Orphaned Media & Lossless BMP -> PNG
+        # Stage 2: Orphaned Media, BMP/TIFF -> PNG, and optional deep bitmap compression
         _emit_progress(progress_cb, 45, "优化图片...")
-        removed_orphaned, converted_bmp, media_warnings, media_skipped = apply_media_optimization(
-            zf=zf,
-            options=opts,
-            ct_root=ct_root,
-            deletions=deletions,
-            replacements=replacements,
-            cancel_event=cancel_event,
+        removed_orphaned, converted_bmp, optimized_images, media_warnings, media_skipped = (
+            apply_media_optimization(
+                zf=zf,
+                options=opts,
+                ct_root=ct_root,
+                deletions=deletions,
+                replacements=replacements,
+                cancel_event=cancel_event,
+            )
         )
         warnings.extend(media_warnings)
         skipped_items.extend(media_skipped)
+
+        # Stage 2.5: Optional dense POLYLINE simplification
+        simplified_vertices = 0
+        if opts.simplify_polylines:
+            _emit_progress(progress_cb, 58, "简化超密折线...")
+            simplified_vertices = apply_polyline_simplification(
+                zf=zf,
+                options=opts,
+                deletions=deletions,
+                replacements=replacements,
+                cancel_event=cancel_event,
+            )
 
         # Update [Content_Types].xml if any mutation occurred
         if deletions or replacements:
@@ -146,13 +161,15 @@ def slim_vsdx(
         # Stage 3: Stream-write to sibling temp file in target directory
         tmp_path = dst.parent / f".{dst.name}.{uuid.uuid4().hex[:8]}.tmp"
         modified_xml_parts = {p for p in replacements if p.endswith(".xml")}
+        zip_level = 9 if opts.recompress_zip_max else 6
+        precompressed_exts = (".png", ".jpg", ".jpeg", ".webp", ".zip", ".gz")
 
         try:
             _emit_progress(progress_cb, 65, "打包文件...")
             total_entries = max(1, len(infolist))
             written_lower: set[str] = set()
 
-            with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as out_zf:
+            with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=zip_level) as out_zf:
                 for idx, info in enumerate(infolist):
                     _check_cancel(cancel_event)
                     if idx % 200 == 0:
@@ -168,14 +185,17 @@ def slim_vsdx(
                     if norm in replacements:
                         out_zf.writestr(norm, replacements[norm], compress_type=zipfile.ZIP_DEFLATED)
                     else:
-                        compress_type = info.compress_type if info.compress_type in (
-                            zipfile.ZIP_STORED,
-                            zipfile.ZIP_DEFLATED,
-                        ) else zipfile.ZIP_DEFLATED
+                        if opts.recompress_zip_max and not norm.lower().endswith(precompressed_exts):
+                            compress_type = zipfile.ZIP_DEFLATED
+                        else:
+                            compress_type = info.compress_type if info.compress_type in (
+                                zipfile.ZIP_STORED,
+                                zipfile.ZIP_DEFLATED,
+                            ) else zipfile.ZIP_DEFLATED
                         out_zf.writestr(norm, zf.read(info), compress_type=compress_type)
                     written_lower.add(norm.lower())
 
-                # Write newly added parts (e.g., new .png files from BMP conversion)
+                # Write newly added parts (e.g., new .png files from BMP/TIFF conversion)
                 for new_part, payload in replacements.items():
                     _check_cancel(cancel_event)
                     norm_new = normalize_part_path(new_part)
@@ -236,6 +256,8 @@ def slim_vsdx(
         validation=validation,
         warnings=tuple(warnings),
         skipped_items=tuple(skipped_items),
+        optimized_image_count=optimized_images,
+        simplified_polyline_vertices=simplified_vertices,
     )
 
 

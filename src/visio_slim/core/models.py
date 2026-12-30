@@ -179,12 +179,44 @@ class StorageBreakdown:
 
 @dataclass(frozen=True)
 class SlimOptions:
-    """User-configurable lossless optimization switches."""
+    """User-configurable basic (lossless) and deep optimization switches."""
 
+    # Basic (lossless) options
     remove_unused_ordinary_masters: bool = True
     remove_unused_pattern_masters: bool = True
     remove_orphaned_media: bool = True
     convert_bmp_to_png: bool = True
+
+    # Deep slimming options (opt-in)
+    optimize_png_lossless: bool = False
+    downsample_images: bool = False
+    max_image_dimension: int = 1600
+    jpeg_quality: int = 82
+    simplify_polylines: bool = False
+    polyline_tolerance: float = 0.002
+    recompress_zip_max: bool = False
+
+    @classmethod
+    def basic(cls) -> "SlimOptions":
+        """Lossless preset: removes unused masters/patterns/media and converts BMP to PNG."""
+        return cls()
+
+    @classmethod
+    def deep(cls) -> "SlimOptions":
+        """Deep preset: basic cleanup + image downsampling/recompression + polyline simplification + max ZIP."""
+        return cls(
+            remove_unused_ordinary_masters=True,
+            remove_unused_pattern_masters=True,
+            remove_orphaned_media=True,
+            convert_bmp_to_png=True,
+            optimize_png_lossless=True,
+            downsample_images=True,
+            max_image_dimension=1600,
+            jpeg_quality=82,
+            simplify_polylines=True,
+            polyline_tolerance=0.002,
+            recompress_zip_max=True,
+        )
 
     def any_enabled(self) -> bool:
         return (
@@ -192,6 +224,10 @@ class SlimOptions:
             or self.remove_unused_pattern_masters
             or self.remove_orphaned_media
             or self.convert_bmp_to_png
+            or self.optimize_png_lossless
+            or self.downsample_images
+            or self.simplify_polylines
+            or self.recompress_zip_max
         )
 
 
@@ -345,6 +381,8 @@ class SlimResult:
     validation: ValidationResult
     warnings: tuple[str, ...] = ()
     skipped_items: tuple[str, ...] = ()
+    optimized_image_count: int = 0
+    simplified_polyline_vertices: int = 0
 
     @property
     def disk_saved_bytes(self) -> int:

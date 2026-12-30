@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "visio-slim"
-version = "0.1.0"
+version = "0.2.0"
 description = "Microsoft Visio (.vsdx) 文件体积诊断与无损清理工具"
 readme = "README.md"
 license = {file = "LICENSE"}
